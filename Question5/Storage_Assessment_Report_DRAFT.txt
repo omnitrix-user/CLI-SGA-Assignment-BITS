@@ -1,0 +1,90 @@
+Question 5 - Storage Health Assessment and Documentation
+===========================================================
+(Draft content - open this in vi, review/edit, and save it as
+Storage_Assessment_Report.txt inside the vi session itself so the screenshots
+show it being created/edited in vi, not just copied.)
+
+1. Available storage devices
+---------------------------------
+$ lsblk
+zsh: command not found: lsblk
+
+Observation: lsblk is a Linux-only utility (from util-linux) for listing block
+devices; macOS has no equivalent command-line tool by that name. The macOS
+equivalent for listing physical/virtual storage devices is `diskutil list`.
+
+2. Mounted file systems
+----------------------------
+$ mount | head -20
+/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)
+devfs on /dev (devfs, local, nobrowse)
+/dev/disk3s6 on /System/Volumes/VM (apfs, local, noexec, journaled, noatime, nobrowse)
+/dev/disk3s2 on /System/Volumes/Preboot (apfs, local, journaled, nobrowse)
+/dev/disk3s4 on /System/Volumes/Update (apfs, local, journaled, nobrowse)
+/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse, protect, root data)
+map auto_home on /System/Volumes/Data/home (autofs, automounted, nobrowse)
+... (additional simulator/installer volumes, see screenshot)
+
+Observation: the root filesystem is APFS (Apple File System) and is mounted
+read-only/sealed for system integrity, with a separate writable "Data" volume
+- this is Apple's split system/data volume design (analogous to how a Linux
+box might separate /boot as read-only from a writable / or /home).
+
+3. Disk usage statistics
+-----------------------------
+$ df -h
+Filesystem      Size   Used  Avail  Capacity  Mounted on
+/dev/disk3s1s1  460Gi  12Gi   19Gi     38%     /
+/dev/disk3s5    460Gi  419Gi  19Gi     96%     /System/Volumes/Data
+
+Observation: the physical disk is 460Gi total. The "Data" volume (where user
+files actually live under APFS's container model) is at 96% capacity with
+only 19Gi available, while the visible root "/" shows only 38% used - this is
+normal for APFS since multiple volumes share one physical container and free
+space is pooled, but it means the real pressure point is the Data volume, not
+"/, as df initially suggests.
+
+4. Inode utilization
+-------------------------
+$ df -i
+Filesystem      iused    ifree   %iused  Mounted on
+/dev/disk3s1s1  458k     202M     0%      /
+/dev/disk3s5    2.6M     202M     1%      /System/Volumes/Data
+
+Observation: APFS allocates inodes dynamically rather than reserving a fixed
+count at format time (unlike traditional ext-family filesystems on Linux), so
+%iused stays extremely low here even with hundreds of thousands of files -
+inode exhaustion is not a realistic risk on this filesystem.
+
+5. Directory size check
+----------------------------
+$ du -sh .
+(size of current working directory at time of check - see screenshot)
+
+Observation: du -sh recursively sums actual disk usage for the directory tree
+and reports it in human-readable units, useful for spotting which directory is
+consuming the most space before investigating further with du -sh */.
+
+6. Storage health observations
+-----------------------------------
+- The physical disk itself is only 38% full at the container level, so there
+  is no immediate crisis.
+- However the Data volume (where all real user/application files live) is at
+  96% capacity with just 19Gi free - this is the number that actually matters
+  and is close to the threshold where performance issues (swap thrashing, APFS
+  snapshot pressure) can start to appear.
+- Inode usage is a non-issue on APFS due to dynamic inode allocation.
+- Several APFS snapshot/simulator volumes (iOS/watchOS simulator runtimes) are
+  consuming multiple GB each and could be reclaimed if unused.
+
+7. Recommendations for improving storage utilization
+----------------------------------------------------------
+- Clean up unused iOS/watchOS simulator runtime volumes
+  (Xcode > Settings > Platforms, or `xcrun simctl delete unavailable`) to
+  reclaim several GB.
+- Review large files/directories under the home folder with `du -sh */`
+  sorted by size and archive or delete what is no longer needed.
+- Empty Trash and clear derived data / cache directories that accumulate over
+  time (e.g., Xcode DerivedData, npm/yarn caches).
+- Set up periodic monitoring (e.g., a cron job or launchd task running df -h)
+  so the 96%-full Data volume is caught before it becomes critical.

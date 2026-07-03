@@ -1,0 +1,91 @@
+Question 4 - File Access and I/O Investigation
+=================================================
+
+1. Basic file creation and read
+------------------------------------
+$ echo "Hello Linux" > input.txt
+$ cat input.txt
+Hello Linux
+
+Observation: > redirected stdout of echo into a new file input.txt instead of
+printing to the terminal; cat then read it back to confirm the write worked.
+
+2. Open files / file descriptors
+-------------------------------------
+$ ls -l /proc/$$/fd
+ls: /proc/79129/fd: No such file or directory
+
+Observation: /proc is a Linux-only virtual filesystem that exposes a running
+process's file descriptor table as symlinks under /proc/<pid>/fd. macOS does
+not implement /proc, so the command fails. On macOS the equivalent is
+`lsof -p <pid>` (or `lsof -d 0,1,2` for specific descriptors), which queries
+the kernel's open-file table directly instead of reading it from a filesystem.
+
+3. Resource limits
+----------------------
+$ ulimit -a
+-t: cpu time (seconds)              unlimited
+-f: file size (blocks)              unlimited
+-d: data seg size (kbytes)          unlimited
+-s: stack size (kbytes)              8176
+-c: core file size (blocks)         0
+-v: address space (kbytes)          unlimited
+-l: locked-in-memory size (kbytes)  unlimited
+-u: processes                       2666
+-n: file descriptors                256
+
+Observation: ulimit shows per-session caps enforced by the kernel. Notably
+core file size is 0 (crash dumps are disabled by default) and the shell can
+open at most 256 file descriptors at once and spawn at most 2666 processes -
+these caps stop a single runaway process/user from exhausting system resources.
+
+4. Output redirection
+--------------------------
+$ cat input.txt > output.txt
+$ cat output.txt
+Hello Linux
+
+Observation: > sent cat's stdout into output.txt, overwriting/creating the
+file, with nothing printed to the terminal itself.
+
+5. Error redirection
+------------------------
+$ cat missingfile.txt 2> error.txt
+$ cat error.txt
+cat: missingfile.txt: No such file or directory
+
+Observation: file descriptor 2 (stderr) is a separate stream from descriptor 1
+(stdout). 2> captured only the error message into error.txt while the terminal
+showed nothing at all, proving stdout and stderr can be redirected
+independently.
+
+6. Combined redirection / additional file
+----------------------------------------------
+$ cat input.txt > combined.txt
+
+Observation: created another redirected copy, used later to inspect open file
+descriptors held by the shell/related processes with lsof.
+
+7. Open files across the system
+-------------------------------------
+$ lsof | head -20
+(shows processes such as loginwind holding open regular files, shared
+libraries, and framework resources, each with a COMMAND/PID/FD/TYPE/NAME row)
+
+Observation: lsof lists every file descriptor currently open on the system,
+not just regular files - shared libraries (.dylib), framework bundles, and
+device files all show up, illustrating the Unix principle that "everything is
+treated as a file" from the kernel's point of view.
+
+8. How Linux manages file I/O
+------------------------------------
+Every process is given small integer file descriptors (0 = stdin, 1 = stdout,
+2 = stderr by convention, plus more as files are opened) that index into a
+per-process descriptor table. Each entry points to a kernel-level "open file
+description" (tracking things like the current read/write offset and access
+mode), which in turn points to the underlying inode. Shell redirection
+operators (>, >>, 2>, <) work by changing which file a descriptor points to
+before the program even starts - the program itself is unaware and just
+writes to fd 1 or fd 2 as usual. On Linux, /proc/<pid>/fd exposes this mapping
+directly as a browsable virtual directory; on macOS the same information must
+be queried through lsof since /proc is not mounted.

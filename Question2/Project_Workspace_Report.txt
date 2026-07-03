@@ -1,0 +1,95 @@
+Question 2 - Secure Project Workspace Setup
+==============================================
+
+1. Umask value used
+----------------------
+$ umask
+022
+
+Observation: umask 022 means new files are created with mode 666 minus 022 =
+644 (rw-r--r--), and new directories with 777 minus 022 = 755 (rwxr-xr-x). This
+matches the default permissions seen below before any chmod was applied.
+
+2. Directory structure created
+---------------------------------
+$ mkdir -p project_workspace/docs project_workspace/src project_workspace/logs
+$ touch project_workspace/docs/plan.txt
+$ touch project_workspace/src/app.py
+$ touch project_workspace/logs/activity.log
+
+project_workspace/
+  docs/
+    plan.txt
+  src/
+    app.py
+  logs/
+    activity.log
+
+Observation: mkdir -p created the parent and all subdirectories in one command
+without erroring if they already existed. touch created empty placeholder
+files representing project documentation, source code, and logs.
+
+3. File permissions before modification
+------------------------------------------
+$ ls -ld project_workspace project_workspace/docs project_workspace/src project_workspace/logs
+drwxr-xr-x  project_workspace
+drwxr-xr-x  project_workspace/docs
+drwxr-xr-x  project_workspace/src
+drwxr-xr-x  project_workspace/logs
+
+$ ls -l project_workspace/docs project_workspace/src project_workspace/logs
+-rw-r--r--  plan.txt
+-rw-r--r--  app.py
+-rw-r--r--  activity.log
+
+Observation: every directory and file was created with the umask-default
+permissions (755 for directories, 644 for files) - group and others could read
+and, for directories, traverse/list the contents.
+
+4. Permission changes applied
+---------------------------------
+$ chmod 750 project_workspace
+$ chmod 740 project_workspace/docs/plan.txt
+$ chmod 740 project_workspace/src/app.py
+$ chmod 640 project_workspace/logs/activity.log
+
+5. File permissions after modification
+------------------------------------------
+$ ls -ld project_workspace
+drwxr-x---  project_workspace
+
+$ ls -l project_workspace/docs/plan.txt project_workspace/src/app.py project_workspace/logs/activity.log
+-rwxr-----  plan.txt
+-rwxr-----  app.py
+-rw-r-----  activity.log
+
+Observation: project_workspace dropped from 755 to 750 - "others" now have no
+access at all (cannot enter or list the directory). plan.txt and app.py became
+740 (owner rwx, group read-only, others none); activity.log became 640 (owner
+read/write, group read-only, others none). Note that docs/, src/, and logs/
+themselves were left at the default 755 since chmod was only targeted at the
+parent directory and the individual files, not applied recursively - this
+demonstrates that Linux permissions are per-inode and are not automatically
+inherited by children when a parent's mode changes.
+
+6. Ownership details
+------------------------
+$ ls -l (owner/group columns)
+qualtech  staff   (owner: qualtech, group: staff)
+
+Observation: since no chown was run, every file and directory is owned by the
+user that created it (qualtech) with the primary group staff, which is the
+default group assignment on this account.
+
+7. How these permissions protect project data
+--------------------------------------------------
+- project_workspace at 750 blocks all access for anyone outside the owner and
+  the staff group, so unrelated system accounts cannot even see what is inside.
+- plan.txt and app.py at 740 let group members read the file for reference but
+  not modify or execute it, preventing accidental edits by teammates.
+- activity.log at 640 additionally removes the execute bit for owner and group
+  (logs should never be executed) and denies group write access, so only the
+  owning process/user can append to the log while group members can still
+  audit it.
+Together this enforces least-privilege access: each class of user (owner,
+group, others) gets exactly the access it needs for its role and nothing more.

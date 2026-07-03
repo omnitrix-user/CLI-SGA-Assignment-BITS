@@ -1,0 +1,83 @@
+Question 3 - File System and Link Analysis
+=============================================
+
+1. Setup
+-----------
+$ echo "This is the original file for link analysis." > original.txt
+$ ln original.txt hardlink.txt
+$ ln -s original.txt softlink.txt
+
+Observation: `ln` (no flag) creates a hard link - a second directory entry for
+the same inode. `ln -s` creates a symbolic link - a new, separate file whose
+contents are just the path string "original.txt".
+
+2. Inode numbers of all files
+---------------------------------
+$ ls -li
+66354797 -rw-r--r-- 2 qualtech staff 45 ... hardlink.txt
+66354797 -rw-r--r-- 2 qualtech staff 45 ... original.txt
+66354800 lrwxr-xr-x 1 qualtech staff 12 ... softlink.txt -> original.txt
+
+Observation: original.txt and hardlink.txt share the exact same inode number
+(66354797) and both show a link count of 2, confirming they are two names for
+one physical file. softlink.txt has its own distinct inode (66354800), a link
+count of 1, and a size of 12 bytes - the length of the text "original.txt", not
+the size of the real content, because a symlink only stores a path reference.
+
+3. stat output (metadata)
+------------------------------
+$ stat original.txt / hardlink.txt / softlink.txt
+(both original.txt and hardlink.txt report identical inode, identical size 45
+bytes, and Links: 2; softlink.txt reports its own inode, size 12 bytes,
+Links: 1, and file type "symbolic link")
+
+Observation: stat confirms what ls -li showed - hard links are indistinguishable
+from the original at the filesystem level (same inode, same metadata), while
+the symlink is a genuinely separate, smaller file.
+
+4. Comparison: hard link vs symbolic link
+----------------------------------------------
+Hard link:
+- Points directly to the same inode/data blocks as the original.
+- Link count increments (2 here) - the data is only freed when the count hits 0.
+- Cannot span across different filesystems/partitions, cannot link directories.
+- Indistinguishable from the "original" - there is no real original once both exist.
+
+Symbolic link:
+- A small independent file storing a path string to the target.
+- Has its own inode and its own permissions (shown as lrwxrwxrwx, though access
+  is actually governed by the target's permissions).
+- Can point across filesystems and can link directories.
+- Breaks ("dangles") if the target is removed or renamed.
+
+5. Effect of deleting the original file
+--------------------------------------------
+$ rm original.txt
+$ ls -li
+66354797 -rw-r--r-- 1 qualtech staff 45 ... hardlink.txt
+66354800 lrwxr-xr-x 1 qualtech staff 12 ... softlink.txt -> original.txt
+
+$ cat hardlink.txt
+This is the original file for link analysis.
+
+$ cat softlink.txt
+cat: softlink.txt: No such file or directory
+
+Observation: after removing original.txt, hardlink.txt still has the full
+content and its link count simply dropped from 2 to 1 - the actual data on
+disk was untouched because at least one link (hardlink.txt) still references
+the inode. softlink.txt, however, now points to a path that no longer exists,
+so reading it fails even though the symlink file itself still physically exists.
+
+6. Conclusions
+------------------
+- A file's real content lives in its inode/data blocks, not in its name. A
+  directory entry (name) is just a pointer to an inode.
+- Hard links are multiple equal pointers to the same inode; data persists as
+  long as the link count is greater than zero. `rm` only removes one name/link,
+  not necessarily the data.
+- Symbolic links are a separate, independent file layer on top - convenient
+  and flexible (cross-filesystem, can target directories) but fragile, since
+  they depend entirely on the target still existing at that path.
+- This explains why deleting the "original" file did not delete the data (a
+  hard link survived) but did break the symlink.
