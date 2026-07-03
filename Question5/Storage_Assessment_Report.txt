@@ -1,8 +1,5 @@
 Question 5 - Storage Health Assessment and Documentation
 ===========================================================
-(Draft content - open this in vi, review/edit, and save it as
-Storage_Assessment_Report.txt inside the vi session itself so the screenshots
-show it being created/edited in vi, not just copied.)
 
 1. Available storage devices
 ---------------------------------
@@ -42,7 +39,7 @@ files actually live under APFS's container model) is at 96% capacity with
 only 19Gi available, while the visible root "/" shows only 38% used - this is
 normal for APFS since multiple volumes share one physical container and free
 space is pooled, but it means the real pressure point is the Data volume, not
-"/, as df initially suggests.
+"/", as df initially suggests.
 
 4. Inode utilization
 -------------------------
